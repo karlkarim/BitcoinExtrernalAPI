@@ -1,57 +1,29 @@
 const express = require('express');
-const request = require("request");
 const bodyParser = require('body-parser');
 const app = express();
-app.use(bodyParser.urlencoded({extended: true}));
-
-app.get("/", function(req,res){
-    res.sendFile(__dirname+"/index.html");
-    console.log(__dirname);
+app.use(bodyParser.urlencoded({ extended: false, limit: '10kb' }));
+app.get('/', (req, res) => res.sendFile(__dirname + '/index.html'));
+app.post('/', async (req, res) => {
+    const currency = req.body.currency;
+    const input = req.body.input;
+    const amount = typeof input === 'string' && input.trim() !== '' ? Number(input) : NaN;
+    if (!['EUR', 'USD'].includes(currency) || !Number.isFinite(amount) || amount < 0) {
+        return res.status(400).type('text/plain').send('Enter a non-negative amount and choose EUR or USD.');
+    }
+    try {
+        const response = await fetch(`https://api.coindesk.com/v1/bpi/currentprice/${currency}.json`, {
+            signal: AbortSignal.timeout(5000), redirect: 'error'
+        });
+        if (!response.ok) throw new Error('Price service returned an error');
+        const data = await response.json();
+        const price = data.bpi?.[currency]?.rate_float;
+        if (typeof price !== 'number' || !Number.isFinite(price)) throw new Error('Invalid price response');
+        return res.type('text/plain').send(`Your ${amount} bitcoins are worth ${(amount * price).toFixed(2)}${currency}.`);
+    } catch {
+        return res.status(502).type('text/plain').send('Price service is unavailable. Please try again later.');
+    }
 });
-
-app.post("/",function(req,res){
-    let currency = req.body.currency;
-    let url = `https://api.coindesk.com/v1/bpi/currentprice/${currency}.json`;
-    request(url, function(error,response,body){
-        console.log("Server status code", response.statusCode);
-        let data = JSON.parse(response.body);
-        let input = req.body.input;
-        let price;
-    
-        if(currency==="EUR"){
-            price = data.bpi.EUR.rate_float;
-            console.log(price)
-        }else{
-            price = data.bpi.USD.rate_float;
-            console.log(price);
-        }
-
-        let answer = (input * price).toFixed(2)
-
-		if (input === "" | input === null) {
-
-			res.send('Must have a value')
-
-		} else {
-
-			res.send(`Your ${input} bitcoins are worth ${answer}${currency}.`)
-
-		}
-
-
-
-    });
-
-
-//    console.log(currency);
-
-});
-
-// app.listen(3000, function(){
-
-//     console.log("Server is running on port 3000");
-// });
-
-app.listen(process.env.PORT || 3000, function(){
-    console.log("Server has started.");
-});
+if (require.main === module) {
+    app.listen(process.env.PORT || 3000, () => console.log('Server has started.'));
+}
+module.exports = app;

@@ -1,1 +1,10 @@
   node_modules
+
+# Dependencies and local credentials
+node_modules/
+.vs/
+.env
+.env.*
+!.env.example
+!.env.*.example
+npm-debug.log*
